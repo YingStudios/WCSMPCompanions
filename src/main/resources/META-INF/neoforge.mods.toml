@@ -1,0 +1,38 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="MIT"
+issueTrackerURL="https://github.com/yangkerrrr/WCSMPCosmetics/issues"
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+displayURL="https://github.com/yangkerrrr/WCSMPCosmetics"
+authors="WCSMP"
+description='''
+WCSMP client integration for the Skins & Capes renderer. It configures the renderer
+to resolve each player's public cosmetics from the WCSMP YingID API using the
+canonical dashed player UUID. No YingID, Discord, or launcher bearer token is
+sent to the cosmetics endpoint.
+'''
+
+[[dependencies.${mod_id}]]
+    modId="neoforge"
+    type="required"
+    versionRange="[${neo_version},)"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="minecraft"
+    type="required"
+    versionRange="${minecraft_version_range}"
+    ordering="NONE"
+    side="CLIENT"
+
+[[dependencies.${mod_id}]]
+    modId="skinsandcapes"
+    type="required"
+    versionRange="[1.0.0,)"
+    ordering="AFTER"
+    side="CLIENT"
