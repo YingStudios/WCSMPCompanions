@@ -28,6 +28,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -73,16 +74,16 @@ public final class WcsmpCompanionClient {
 
     private static void refresh(Minecraft minecraft) {
         refreshing = true;
-        Set<UUID> players = new HashSet<>();
-        for (Player player : minecraft.level.players()) players.add(player.getUUID());
+        Map<UUID, String> players = new HashMap<>();
+        for (Player player : minecraft.level.players()) players.put(player.getUUID(), player.getGameProfile().getName());
         CompletableFuture.runAsync(() -> {
             Map<UUID, CompanionDefinition> found = new HashMap<>();
-            for (UUID player : players) {
+            for (Map.Entry<UUID, String> player : players.entrySet()) {
                 try {
-                    CompanionDefinition definition = fetchDefinition(player);
+                    CompanionDefinition definition = fetchDefinition(player.getKey(), player.getValue());
                     if (definition != null) {
                         downloadAssets(definition);
-                        found.put(player, definition);
+                        found.put(player.getKey(), definition);
                     }
                 } catch (Exception ignored) {
                     // A cosmetic failure must never prevent a player from joining or playing.
@@ -97,8 +98,9 @@ public final class WcsmpCompanionClient {
         });
     }
 
-    private static CompanionDefinition fetchDefinition(UUID player) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(API_BASE + "/api/v1/cosmetics/players/" + player))
+    private static CompanionDefinition fetchDefinition(UUID player, String playerName) throws IOException, InterruptedException {
+        String username = URLEncoder.encode(playerName, StandardCharsets.UTF_8);
+        HttpRequest request = HttpRequest.newBuilder(URI.create(API_BASE + "/api/v1/cosmetics/players/by-name/" + username))
                 .header("Accept", "application/json").GET().build();
         HttpResponse<String> response = HTTP.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         if (response.statusCode() / 100 != 2) return null;
