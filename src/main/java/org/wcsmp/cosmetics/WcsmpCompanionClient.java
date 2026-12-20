@@ -21,6 +21,10 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
 import java.io.IOException;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -130,19 +134,67 @@ public final class WcsmpCompanionClient {
 
     private static void downloadAssets(CompanionDefinition definition) throws IOException, InterruptedException {
         String safe = definition.companionUuid.replaceAll("[^a-zA-Z0-9_-]", "_");
-        download(definition.modelUrl, PACK_ROOT.resolve("assets/wcsmpcompanions/geo/" + safe + ".geo.json"));
-        download(definition.textureUrl, PACK_ROOT.resolve("assets/wcsmpcompanions/textures/" + safe + ".png"));
+        byte[] modelBytes = downloadBytes(definition.modelUrl);
+        Files.write(PACK_ROOT.resolve("assets/wcsmpcompanions/geo/" + safe + ".geo.json"), modelBytes);
+
+        int[] textureSize = declaredTextureSize(modelBytes);
+        byte[] textureBytes = downloadBytes(definition.textureUrl);
+        byte[] normalizedTexture = normalizeTexture(textureBytes, textureSize[0], textureSize[1]);
+        Files.write(PACK_ROOT.resolve("assets/wcsmpcompanions/textures/" + safe + ".png"), normalizedTexture);
         if (definition.animationUrl != null) {
             download(definition.animationUrl, PACK_ROOT.resolve("assets/wcsmpcompanions/animations/" + safe + ".animation.json"));
         }
     }
 
+    /** Reads the UV canvas declared by the Bedrock geometry file. */
+    private static int[] declaredTextureSize(byte[] modelBytes) {
+        try {
+            JsonObject root = JsonParser.parseString(new String(modelBytes, StandardCharsets.UTF_8)).getAsJsonObject();
+            JsonObject geometry = root.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+            JsonObject description = geometry.getAsJsonObject("description");
+            return new int[] {
+                    description.get("texture_width").getAsInt(),
+                    description.get("texture_height").getAsInt()
+            };
+        } catch (Exception error) {
+            LOGGER.warn("WCSMP companion model did not declare a valid texture size; leaving texture unchanged", error);
+            return new int[] { -1, -1 };
+        }
+    }
+
+    /**
+     * The catalogue may store animated Bedrock textures as a larger atlas. GeckoLib's
+     * geometry loader uses the model's declared UV canvas, so keep only the first
+     * declared-size frame instead of letting the atlas be compressed into that canvas.
+     */
+    private static byte[] normalizeTexture(byte[] textureBytes, int expectedWidth, int expectedHeight) throws IOException {
+        if (expectedWidth <= 0 || expectedHeight <= 0) return textureBytes;
+        BufferedImage source = ImageIO.read(new ByteArrayInputStream(textureBytes));
+        if (source == null || source.getWidth() == expectedWidth && source.getHeight() == expectedHeight) return textureBytes;
+        if (source.getWidth() < expectedWidth || source.getHeight() < expectedHeight) {
+            LOGGER.warn("WCSMP companion texture is smaller than its model UV canvas ({}x{} vs {}x{}); leaving it unchanged",
+                    source.getWidth(), source.getHeight(), expectedWidth, expectedHeight);
+            return textureBytes;
+        }
+
+        BufferedImage frame = source.getSubimage(0, 0, expectedWidth, expectedHeight);
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        if (!ImageIO.write(frame, "png", output)) return textureBytes;
+        LOGGER.info("Normalized WCSMP companion texture atlas {}x{} to model frame {}x{}",
+                source.getWidth(), source.getHeight(), expectedWidth, expectedHeight);
+        return output.toByteArray();
+    }
+
     private static void download(String url, Path target) throws IOException, InterruptedException {
+        Files.createDirectories(target.getParent());
+        Files.write(target, downloadBytes(url));
+    }
+
+    private static byte[] downloadBytes(String url) throws IOException, InterruptedException {
         HttpRequest request = HttpRequest.newBuilder(URI.create(url)).GET().build();
         HttpResponse<byte[]> response = HTTP.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() / 100 != 2 || response.body().length > 16 * 1024 * 1024) throw new IOException("asset download failed");
-        Files.createDirectories(target.getParent());
-        Files.write(target, response.body());
+        return response.body();
     }
 
     private static void ensureResourcePack() {
