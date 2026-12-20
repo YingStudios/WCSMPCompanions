@@ -37,12 +37,15 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
 
 import net.minecraft.world.entity.player.Player;
 
 /** Client integration for the public WCSMP companion catalogue. */
 @EventBusSubscriber(modid = WcsmpCompanions.MOD_ID, value = Dist.CLIENT)
 public final class WcsmpCompanionClient {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final String API_BASE = "http://168.119.83.90:25598";
     private static final Path PACK_ROOT = FMLPaths.CONFIGDIR.get().resolve("wcsmpcompanions");
     private static final HttpClient HTTP = HttpClient.newBuilder().build();
@@ -178,7 +181,12 @@ public final class WcsmpCompanionClient {
                 entity = new CompanionEntity(WcsmpCompanions.COMPANION.get(), minecraft.level);
                 entity.configure(ownerUuid, d.companionUuid, d.offsetX, d.offsetY, d.offsetZ, d.scale);
                 entities.put(ownerUuid, entity);
-                minecraft.level.addFreshEntity(entity);
+                // ClientLevel intentionally does not implement LevelWriter.addFreshEntity
+                // (that method returns false on the client). Add cosmetic entities through
+                // the client-specific path or they are never inserted into the render list.
+                minecraft.level.addEntity(entity);
+                entity.syncToOwner();
+                LOGGER.info("Spawned WCSMP companion {} for {}", d.companionUuid, ownerUuid);
             }
         }
         entities.entrySet().removeIf(entry -> {

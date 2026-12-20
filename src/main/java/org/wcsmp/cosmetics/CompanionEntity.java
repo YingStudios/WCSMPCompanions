@@ -48,6 +48,11 @@ public final class CompanionEntity extends Entity implements GeoEntity {
     @Override
     public void tick() {
         super.tick();
+        syncToOwner();
+    }
+
+    /** Places the client-only entity beside its owner immediately after it is inserted. */
+    public void syncToOwner() {
         if (!level().isClientSide || ownerUuid == null) return;
         Player owner = level().getPlayerByUUID(ownerUuid);
         if (owner == null || owner.isRemoved()) {
