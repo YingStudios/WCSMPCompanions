@@ -53,6 +53,7 @@ public final class WcsmpCompanionClient {
     private static final Map<UUID, CompanionEntity> entities = new ConcurrentHashMap<>();
     private static volatile boolean refreshing;
     private static volatile boolean packRegistered;
+    private static volatile boolean packReady;
     private static long nextRefresh;
 
     private WcsmpCompanionClient() {}
@@ -162,14 +163,26 @@ public final class WcsmpCompanionClient {
             repository.addPackFinder((RepositorySource) consumer -> consumer.accept(pack));
             repository.reload();
             repository.addPack("wcsmp-companions");
-            minecraft.reloadResourcePacks();
             packRegistered = true;
+            packReady = false;
+            // Resource reload is asynchronous. GeckoLib discovers and bakes geo files
+            // during this reload, so do not create entities until it has completed.
+            minecraft.reloadResourcePacks().whenComplete((ignored, error) -> minecraft.execute(() -> {
+                if (error != null) {
+                    LOGGER.error("Failed to reload WCSMP companion resources", error);
+                    packReady = false;
+                } else {
+                    packReady = true;
+                    LOGGER.info("WCSMP companion resources are ready");
+                }
+            }));
         } catch (Exception ignored) {
             // Rendering remains optional if a local resource pack cannot be installed.
         }
     }
 
     private static void syncEntities(Minecraft minecraft) {
+        if (!packReady) return;
         Set<UUID> live = new HashSet<>();
         for (Map.Entry<UUID, CompanionDefinition> entry : definitions.entrySet()) {
             UUID ownerUuid = entry.getKey();
