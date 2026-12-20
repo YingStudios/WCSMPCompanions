@@ -10,10 +10,10 @@ displayName="${mod_name}"
 displayURL="https://github.com/yangkerrrr/WCSMPCosmetics"
 authors="WCSMP"
 description='''
-WCSMP client integration for the Skins & Capes renderer. It configures the renderer
-to resolve each player's public cosmetics from the WCSMP YingID API using the
-canonical dashed player UUID. No YingID, Discord, or launcher bearer token is
-sent to the cosmetics endpoint.
+Client-side GeckoLib shoulder companions for WCSMP. Published companion assets
+are fetched from the public YingID/Wabbanode catalogue and rendered next to the
+player who has an active companion. No YingID or Discord token is sent to the
+game client API.
 '''
 
 [[dependencies.${mod_id}]]
@@ -31,8 +31,8 @@ sent to the cosmetics endpoint.
     side="CLIENT"
 
 [[dependencies.${mod_id}]]
-    modId="skinsandcapes"
+    modId="geckolib"
     type="required"
-    versionRange="[1.0.0,)"
+    versionRange="[4.7.3,)"
     ordering="AFTER"
     side="CLIENT"

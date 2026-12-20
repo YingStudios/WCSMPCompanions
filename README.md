@@ -1,47 +1,32 @@
-# WCSMP Cosmetics
+# WCSMP Companions
 
-WCSMP Cosmetics is the client-side integration mod for Minecraft 1.21.1 on
-NeoForge. It connects the pinned `skinsandcapes` renderer to the public WCSMP
-cosmetics API.
+Client-side companion renderer for We Create SMP (NeoForge 1.21.1). The mod uses GeckoLib to render the active, server-authored companion next to each visible player.
 
-The renderer performs the skin and cape texture work. This mod only creates and
-maintains its source configuration:
+## How it works
 
-- UUID lookup: `/api/v1/cosmetics/players/{uuid_dashed}`
-- Name fallback: `/api/v1/cosmetics/players/by-name/{nickname}`
-- JSON fields: `skin.url` and `cape.url`
-- Skin model: `skin.model` (`default` or `slim`)
+1. Every 30 seconds the client calls the public YingID route `GET /api/v1/cosmetics/players/{keycloak-user-uuid}`.
+2. If the response contains an active published `companion`, the client downloads its `.geo.json`, `.animation.json`, and `.png` assets from the URLs in that response.
+3. Assets are cached in the instance's `config/wcsmpcompanions` directory and exposed through a runtime resource pack.
+4. A GeckoLib entity follows the owning player using the companion's server-provided offset and scale.
 
-No Discord token, YingID access token, launcher session, or Minecraft account
-credential is sent to the public cosmetics endpoint. The public response is
-limited to the currently published appearance for a player.
+The mod never sends a Discord, YingID, or bearer token. It only reads the public player cosmetics endpoint. A missing endpoint, missing companion, or failed asset download is treated as an optional cosmetic failure and does not prevent joining a world.
 
-## Installation
+## Backend contract
 
-Install both client jars in the instance's `minecraft/mods` directory:
+The companion catalogue is published by the YingID/Wabbanode API at:
 
-1. `wcsmpcosmetics-0.1.1.jar` from this project
-2. The pinned WCSMP `skinsandcapes-mc1.21.1-1.0.0.jar`
+`http://168.119.83.90:25598/api/v1/cosmetics/players/{uuid}`
 
-On first client setup, the bridge creates `config/wcsmpcosmetics.json` and
-generates `config/skinsandcapes.json`. Existing enable/disable and animation
-flags are preserved. To use another API host, edit `apiBaseUrl` in
-`wcsmpcosmetics.json`; it must be an `http://` or `https://` URL.
+The `companion` object must contain `uuid`, `model.url`, `texture.url`, and optionally `animation.url`, `offset`, and `scale`. The public companion catalogue is available at `/api/v1/client/companions.json`. The server remains the authority for which companion is active; this client does not equip or modify cosmetics.
 
-The default API base is the WCSMP Wabbanode service:
-
-```text
-http://168.119.83.90:25598
-```
-
-This mod is client-side only and is not a server authentication mechanism.
-
-## Build
-
-Requires JDK 21 and uses the NeoForge 21.1.227 userdev toolchain:
+## Development
 
 ```powershell
 .\gradlew.bat build
 ```
 
-The output jar is under `build/libs/`.
+The output jar is in `build/libs`. NeoForge 21.1.227, Minecraft 1.21.1, and GeckoLib 4.7.3 are used by the project.
+
+## License
+
+MIT
