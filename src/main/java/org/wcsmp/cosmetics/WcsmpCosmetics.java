@@ -95,7 +95,7 @@ public final class WcsmpCosmetics {
                       "priority": 100,
                       "url": "%s/api/v1/cosmetics/players/{uuid_dashed}",
                       "format": "json",
-                      "json": { "skin": "skin.url", "cape": "cape.url" }
+                      "json": { "skin": "skin.url", "cape": "cape.url", "model": "skin.model" }
                     },
                     {
                       "name": "wcsmp-yingid-cosmetics-by-name",
@@ -103,7 +103,7 @@ public final class WcsmpCosmetics {
                       "priority": 90,
                       "url": "%s/api/v1/cosmetics/players/by-name/{nickname}",
                       "format": "json",
-                      "json": { "skin": "skin.url", "cape": "cape.url" }
+                      "json": { "skin": "skin.url", "cape": "cape.url", "model": "skin.model" }
                     }
                   ]
                 }

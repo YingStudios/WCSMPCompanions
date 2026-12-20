@@ -10,6 +10,7 @@ maintains its source configuration:
 - UUID lookup: `/api/v1/cosmetics/players/{uuid_dashed}`
 - Name fallback: `/api/v1/cosmetics/players/by-name/{nickname}`
 - JSON fields: `skin.url` and `cape.url`
+- Skin model: `skin.model` (`default` or `slim`)
 
 No Discord token, YingID access token, launcher session, or Minecraft account
 credential is sent to the public cosmetics endpoint. The public response is
@@ -19,7 +20,7 @@ limited to the currently published appearance for a player.
 
 Install both client jars in the instance's `minecraft/mods` directory:
 
-1. `wcsmpcosmetics-0.1.0.jar` from this project
+1. `wcsmpcosmetics-0.1.1.jar` from this project
 2. The pinned WCSMP `skinsandcapes-mc1.21.1-1.0.0.jar`
 
 On first client setup, the bridge creates `config/wcsmpcosmetics.json` and
