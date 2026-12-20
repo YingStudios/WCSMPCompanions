@@ -163,39 +163,52 @@ public final class WcsmpCompanionClient {
         }
     }
 
-    /** Split the catalogue's frame atlas into model-sized textures for GeckoLib. */
+    /**
+     * Splits the catalogue texture, a vertical strip of animation frames, into one texture per frame.
+     *
+     * @param textureBytes   the downloaded PNG
+     * @param safe           the sanitized companion id used in file names
+     * @param expectedWidth  the UV canvas width declared by the model
+     * @param expectedHeight the UV canvas height declared by the model
+     * @throws IOException if a frame cannot be encoded or written
+     */
     private static void writeTextureFrames(byte[] textureBytes, String safe, int expectedWidth, int expectedHeight) throws IOException {
         BufferedImage source = ImageIO.read(new ByteArrayInputStream(textureBytes));
         Path textureRoot = PACK_ROOT.resolve("assets/wcsmpcompanions/textures");
         Files.createDirectories(textureRoot);
         if (source == null || expectedWidth <= 0 || expectedHeight <= 0) {
-            Files.write(textureRoot.resolve(safe + "-0.png"), textureBytes);
-            textureFrames.put(safe, 1);
-            return;
-        }
-        if (source.getWidth() < expectedWidth || source.getHeight() < expectedHeight
-                || source.getWidth() % expectedWidth != 0 || source.getHeight() % expectedHeight != 0) {
-            LOGGER.warn("WCSMP companion texture is smaller than its model UV canvas ({}x{} vs {}x{}); leaving it unchanged",
-                    source.getWidth(), source.getHeight(), expectedWidth, expectedHeight);
-            Files.write(textureRoot.resolve(safe + "-0.png"), textureBytes);
-            textureFrames.put(safe, 1);
+            writeSingleTexture(textureRoot, textureBytes, safe);
             return;
         }
 
-        int columns = source.getWidth() / expectedWidth;
-        int rows = source.getHeight() / expectedHeight;
-        int frameCount = columns * rows;
+        // Catalogue textures may be authored at a higher resolution than the model's UV canvas
+        // (64 px wide for a 32 px canvas). GeckoLib normalizes UVs by the declared canvas, so the
+        // frame keeps the PNG's full width and only its height is derived from the canvas ratio.
+        int frameWidth = source.getWidth();
+        long scaledHeight = (long) frameWidth * expectedHeight;
+        int frameHeight = (int) (scaledHeight / expectedWidth);
+        if (scaledHeight % expectedWidth != 0 || frameHeight <= 0 || source.getHeight() % frameHeight != 0) {
+            LOGGER.warn("WCSMP companion texture {}x{} is not a strip of frames for a {}x{} UV canvas; leaving it unchanged",
+                    source.getWidth(), source.getHeight(), expectedWidth, expectedHeight);
+            writeSingleTexture(textureRoot, textureBytes, safe);
+            return;
+        }
+
+        int frameCount = source.getHeight() / frameHeight;
         for (int frame = 0; frame < frameCount; frame++) {
-            int x = (frame % columns) * expectedWidth;
-            int y = (frame / columns) * expectedHeight;
-            BufferedImage image = source.getSubimage(x, y, expectedWidth, expectedHeight);
+            BufferedImage image = source.getSubimage(0, frame * frameHeight, frameWidth, frameHeight);
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             if (!ImageIO.write(image, "png", output)) throw new IOException("could not encode companion texture frame");
             Files.write(textureRoot.resolve(safe + "-" + frame + ".png"), output.toByteArray());
         }
         textureFrames.put(safe, frameCount);
-        LOGGER.info("Split WCSMP companion texture atlas {}x{} into {} {}x{} frames",
-                source.getWidth(), source.getHeight(), frameCount, expectedWidth, expectedHeight);
+        LOGGER.info("Split WCSMP companion texture {}x{} into {} {}x{} frames for a {}x{} UV canvas",
+                source.getWidth(), source.getHeight(), frameCount, frameWidth, frameHeight, expectedWidth, expectedHeight);
+    }
+
+    private static void writeSingleTexture(Path textureRoot, byte[] textureBytes, String safe) throws IOException {
+        Files.write(textureRoot.resolve(safe + "-0.png"), textureBytes);
+        textureFrames.put(safe, 1);
     }
 
     static int textureFrame(String safe, long gameTime) {
