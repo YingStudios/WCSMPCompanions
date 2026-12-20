@@ -55,6 +55,8 @@ public final class WcsmpCompanionClient {
     private static final HttpClient HTTP = HttpClient.newBuilder().build();
     private static final Map<UUID, CompanionDefinition> definitions = new ConcurrentHashMap<>();
     private static final Map<UUID, CompanionEntity> entities = new ConcurrentHashMap<>();
+    private static final Map<String, Integer> textureFrames = new ConcurrentHashMap<>();
+    private static final long TEXTURE_FRAME_TICKS = 2L;
     private static volatile boolean refreshing;
     private static volatile boolean packRegistered;
     private static volatile boolean packReady;
@@ -139,8 +141,7 @@ public final class WcsmpCompanionClient {
 
         int[] textureSize = declaredTextureSize(modelBytes);
         byte[] textureBytes = downloadBytes(definition.textureUrl);
-        byte[] normalizedTexture = normalizeTexture(textureBytes, textureSize[0], textureSize[1]);
-        Files.write(PACK_ROOT.resolve("assets/wcsmpcompanions/textures/" + safe + ".png"), normalizedTexture);
+        writeTextureFrames(textureBytes, safe, textureSize[0], textureSize[1]);
         if (definition.animationUrl != null) {
             download(definition.animationUrl, PACK_ROOT.resolve("assets/wcsmpcompanions/animations/" + safe + ".animation.json"));
         }
@@ -162,27 +163,44 @@ public final class WcsmpCompanionClient {
         }
     }
 
-    /**
-     * The catalogue may store animated Bedrock textures as a larger atlas. GeckoLib's
-     * geometry loader uses the model's declared UV canvas, so keep only the first
-     * declared-size frame instead of letting the atlas be compressed into that canvas.
-     */
-    private static byte[] normalizeTexture(byte[] textureBytes, int expectedWidth, int expectedHeight) throws IOException {
-        if (expectedWidth <= 0 || expectedHeight <= 0) return textureBytes;
+    /** Split the catalogue's frame atlas into model-sized textures for GeckoLib. */
+    private static void writeTextureFrames(byte[] textureBytes, String safe, int expectedWidth, int expectedHeight) throws IOException {
         BufferedImage source = ImageIO.read(new ByteArrayInputStream(textureBytes));
-        if (source == null || source.getWidth() == expectedWidth && source.getHeight() == expectedHeight) return textureBytes;
-        if (source.getWidth() < expectedWidth || source.getHeight() < expectedHeight) {
+        Path textureRoot = PACK_ROOT.resolve("assets/wcsmpcompanions/textures");
+        Files.createDirectories(textureRoot);
+        if (source == null || expectedWidth <= 0 || expectedHeight <= 0) {
+            Files.write(textureRoot.resolve(safe + "-0.png"), textureBytes);
+            textureFrames.put(safe, 1);
+            return;
+        }
+        if (source.getWidth() < expectedWidth || source.getHeight() < expectedHeight
+                || source.getWidth() % expectedWidth != 0 || source.getHeight() % expectedHeight != 0) {
             LOGGER.warn("WCSMP companion texture is smaller than its model UV canvas ({}x{} vs {}x{}); leaving it unchanged",
                     source.getWidth(), source.getHeight(), expectedWidth, expectedHeight);
-            return textureBytes;
+            Files.write(textureRoot.resolve(safe + "-0.png"), textureBytes);
+            textureFrames.put(safe, 1);
+            return;
         }
 
-        BufferedImage frame = source.getSubimage(0, 0, expectedWidth, expectedHeight);
-        ByteArrayOutputStream output = new ByteArrayOutputStream();
-        if (!ImageIO.write(frame, "png", output)) return textureBytes;
-        LOGGER.info("Normalized WCSMP companion texture atlas {}x{} to model frame {}x{}",
-                source.getWidth(), source.getHeight(), expectedWidth, expectedHeight);
-        return output.toByteArray();
+        int columns = source.getWidth() / expectedWidth;
+        int rows = source.getHeight() / expectedHeight;
+        int frameCount = columns * rows;
+        for (int frame = 0; frame < frameCount; frame++) {
+            int x = (frame % columns) * expectedWidth;
+            int y = (frame / columns) * expectedHeight;
+            BufferedImage image = source.getSubimage(x, y, expectedWidth, expectedHeight);
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            if (!ImageIO.write(image, "png", output)) throw new IOException("could not encode companion texture frame");
+            Files.write(textureRoot.resolve(safe + "-" + frame + ".png"), output.toByteArray());
+        }
+        textureFrames.put(safe, frameCount);
+        LOGGER.info("Split WCSMP companion texture atlas {}x{} into {} {}x{} frames",
+                source.getWidth(), source.getHeight(), frameCount, expectedWidth, expectedHeight);
+    }
+
+    static int textureFrame(String safe, long gameTime) {
+        int count = textureFrames.getOrDefault(safe, 1);
+        return count <= 1 ? 0 : (int) ((gameTime / TEXTURE_FRAME_TICKS) % count);
     }
 
     private static void download(String url, Path target) throws IOException, InterruptedException {

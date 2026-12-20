@@ -17,7 +17,10 @@ public final class CompanionModel extends GeoModel<CompanionEntity> {
 
     @Override
     public ResourceLocation getTextureResource(CompanionEntity companion) {
-        return asset(companion, "textures", ".png");
+        String id = companion.companionUuid().replaceAll("[^a-zA-Z0-9_-]", "_");
+        long gameTime = companion.level().getGameTime();
+        int frame = WcsmpCompanionClient.textureFrame(id, gameTime);
+        return ResourceLocation.fromNamespaceAndPath(WcsmpCompanions.MOD_ID, "textures/" + id + "-" + frame + ".png");
     }
 
     @Override
